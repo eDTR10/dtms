@@ -1,0 +1,1414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RFQ Generator</title>
+  <link rel="shortcut icon" href="./DICT-Logo-icon_only.png" type="image/x-icon">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Poppins', 'Segoe UI', system-ui, sans-serif;
+      background: #f0f2f5; color: #1a2e5a;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    button, input, textarea, select { font-family: inherit; }
+
+    /* ── Top bar ── */
+    #topbar {
+      display: flex; align-items: center; gap: 10px;
+      background: #fff; border-bottom: 1px solid #e5e9f0;
+      padding: 9px 16px; flex-shrink: 0; box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    }
+    .logo { font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 8px; }
+    .logo img { width: 26px; height: 26px; }
+    .logo small { font-weight: 500; color: #8090b0; font-size: 0.72rem; }
+    .spacer { flex: 1; }
+    #tpl-info { font-size: 0.7rem; color: #8090b0; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #tpl-info b { color: #1a2e5a; font-weight: 600; }
+    #tpl-info a { color: #2454c7; cursor: pointer; margin-left: 6px; font-weight: 600; text-decoration: none; }
+    #tpl-info a:hover { text-decoration: underline; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 13px; border-radius: 8px; border: 1.5px solid #e5e9f0;
+      background: #fff; color: #3a4a6a; font-size: 0.78rem; font-weight: 600;
+      cursor: pointer; transition: all 0.15s; white-space: nowrap;
+    }
+    .btn:hover { background: #f5f7fb; border-color: #c8d0e0; color: #1a2e5a; }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+    .btn-primary { background: #1a2e5a; border-color: #1a2e5a; color: #fff; }
+    .btn-primary:hover { background: #243f7a; border-color: #243f7a; color: #fff; }
+    .btn-green { background: #183058; border-color: #183058; color: #fff; }
+    .btn-green:hover { background: #0f2040; color: #fff; }
+    .btn-sm { padding: 4px 9px; font-size: 0.72rem; }
+    .btn-ghost { border-color: transparent; background: transparent; }
+
+    /* ── Layout ── */
+    #main { flex: 1; display: grid; grid-template-columns: 250px minmax(460px, 1fr) minmax(420px, 1fr); overflow: hidden; }
+    #main.empty { grid-template-columns: 1fr; }
+    #main.empty #sidebar, #main.empty #editor, #main.empty #preview { display: none; }
+    #main:not(.empty) #welcome { display: none; }
+
+    /* ── Welcome / drop ── */
+    #welcome { display: flex; align-items: center; justify-content: center; padding: 30px; }
+    .drop-card {
+      width: min(620px, 100%); background: #fff; border: 2px dashed #c8d0e0; border-radius: 16px;
+      padding: 48px 32px; text-align: center; cursor: pointer; transition: all 0.15s;
+    }
+    .drop-card:hover, body.drag-over .drop-card { border-color: #2454c7; background: #f5f8ff; }
+    .drop-card .icon { font-size: 3rem; opacity: 0.35; }
+    .drop-card h2 { font-size: 1.15rem; margin: 10px 0 6px; }
+    .drop-card p { font-size: 0.82rem; color: #8090b0; line-height: 1.6; }
+    .steps { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
+    .step { font-size: 0.72rem; background: #f0f3fa; color: #5a6a8a; padding: 6px 12px; border-radius: 20px; font-weight: 500; }
+    .step b { color: #2454c7; }
+    body.drag-over::after {
+      content: 'Drop PR PDF(s) to add'; position: fixed; inset: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(36,84,199,0.10); border: 3px dashed #2454c7;
+      font-size: 1.2rem; font-weight: 700; color: #2454c7; pointer-events: none;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar { background: #fff; border-right: 1px solid #e5e9f0; display: flex; flex-direction: column; overflow: hidden; }
+    #sidebar h3, .panel-title {
+      font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #a0aec0;
+    }
+    #sidebar h3 { padding: 14px 14px 8px; display: flex; align-items: center; justify-content: space-between; }
+    #pr-list { flex: 1; overflow-y: auto; padding: 0 8px 10px; }
+    .pr-card {
+      border: 1.5px solid #eef0f6; border-radius: 10px; padding: 9px 11px; margin-bottom: 7px;
+      cursor: pointer; position: relative; transition: all 0.12s; background: #fff;
+    }
+    .pr-card:hover { border-color: #c8d0e0; }
+    .pr-card.active { border-color: #2454c7; background: #f5f8ff; }
+    .pr-card .no { font-weight: 700; font-size: 0.84rem; }
+    .pr-card .file { font-size: 0.66rem; color: #8090b0; word-break: break-all; margin-top: 2px; }
+    .pr-card .meta { font-size: 0.7rem; color: #5a6a8a; margin-top: 4px; display: flex; gap: 8px; }
+    .pr-card .warn { color: #c0392b; font-weight: 600; }
+    .pr-card .rm {
+      position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 50%;
+      border: none; background: transparent; color: #b0bcd4; cursor: pointer; font-size: 0.9rem; line-height: 1;
+    }
+    .pr-card .rm:hover { background: #fef2f2; color: #c0392b; }
+    #sidebar .add { margin: 0 8px 12px; justify-content: center; }
+
+    /* ── Editor ── */
+    #editor { overflow-y: auto; padding: 18px 20px 40px; }
+    .section { background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+    .section .panel-title { margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+    .section.collapsible > .panel-title { cursor: pointer; user-select: none; margin-bottom: 10px; }
+    .section.collapsible > .panel-title:hover { color: #5a6a8a; }
+    .section.collapsible .chev { display: inline-block; width: 14px; transition: transform 0.15s; font-size: 0.7rem; }
+    .section.collapsible.collapsed .chev { transform: rotate(-90deg); }
+    .section.collapsible.collapsed > .panel-title { margin-bottom: 0; }
+    .section.collapsible.collapsed > .sec-body { display: none; }
+    .section .sec-sum { display: none; font-weight: 500; text-transform: none; letter-spacing: 0; color: #8090b0; font-size: 0.72rem; margin-left: 10px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .section.collapsed .sec-sum { display: block; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+    .field label { display: block; font-size: 0.68rem; font-weight: 600; color: #8090b0; margin-bottom: 3px; }
+    .field input, .items textarea, .items input {
+      width: 100%; border: 1.5px solid #dfe4ee; border-radius: 7px; background: #fbfcfe;
+      padding: 6px 8px; font-size: 0.8rem; color: #1a2e5a; outline: none; transition: border-color 0.15s;
+    }
+    .field input:focus, .items textarea:focus, .items input:focus { border-color: #2454c7; background: #fff; }
+    .field input.missing { border-color: #f0b35a; background: #fffaf0; }
+    .field label .eye { float: right; border: none; background: transparent; color: #2454c7; font-size: 0.64rem; font-weight: 600; cursor: pointer; padding: 0 2px; }
+    .field label .eye:hover { text-decoration: underline; }
+    .field.is-hidden label { color: #b0bcd4; }
+    .field.is-hidden input { opacity: 0.45; background: repeating-linear-gradient(135deg, #f4f6fa, #f4f6fa 6px, #eef1f7 6px, #eef1f7 12px); }
+    .field .hidnote { font-size: 0.64rem; color: #a0aec0; margin-top: 2px; }
+    .field .hint { font-size: 0.64rem; color: #a0aec0; margin-top: 2px; }
+    .info { font-size: 0.74rem; color: #5a6a8a; line-height: 1.5; background: #f8f9fc; border-radius: 8px; padding: 8px 10px; }
+    .info b { color: #1a2e5a; }
+    .warnings { background: #fff7e6; border: 1px solid #f5d9a8; color: #8a5a00; border-radius: 8px; padding: 8px 10px; font-size: 0.74rem; margin-bottom: 14px; }
+
+    .items { width: 100%; border-collapse: collapse; }
+    .items th { font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.5px; color: #a0aec0; text-align: left; padding: 4px 4px 6px; font-weight: 700; }
+    .items td { padding: 3px 4px; vertical-align: top; }
+    .items td.num { width: 26px; font-size: 0.76rem; color: #8090b0; font-weight: 600; padding-top: 9px; text-align: center; }
+    .items td.qty { width: 62px; } .items td.unit { width: 72px; } .items td.money { width: 92px; }
+    .items td.act { width: 28px; }
+    .items textarea { resize: none; min-height: 34px; line-height: 1.45; overflow: hidden; }
+    .items input.r { text-align: right; }
+    .items .del { border: none; background: transparent; color: #b0bcd4; cursor: pointer; font-size: 1rem; padding: 6px 4px; }
+    .items .del:hover { color: #c0392b; }
+    .opts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 0.76rem; color: #3a4a6a; }
+    .opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .opts input { accent-color: #2454c7; }
+
+    /* ── Preview ── */
+    #preview { display: flex; flex-direction: column; border-left: 1px solid #e5e9f0; background: #e4e8f0; overflow: hidden; }
+    #preview .bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: #fff; border-bottom: 1px solid #e5e9f0; }
+    #preview .bar .status { font-size: 0.7rem; color: #8090b0; }
+    #pv-pages { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    #pv-pages canvas { background: #fff; box-shadow: 0 3px 18px rgba(0,0,0,0.16); display: block; }
+
+    /* ── Template banner ── */
+    #tpl-banner {
+      display: none; background: #fff7e6; border-bottom: 1px solid #f5d9a8; color: #8a5a00;
+      font-size: 0.78rem; padding: 8px 16px; align-items: center; gap: 10px;
+    }
+    #tpl-banner.show { display: flex; }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; background: #f0f3fa; border-radius: 9px; padding: 3px; gap: 2px; margin-left: 14px; }
+    .tab {
+      border: none; background: transparent; padding: 6px 14px; border-radius: 7px;
+      font-size: 0.78rem; font-weight: 600; color: #5a6a8a; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab:hover { color: #1a2e5a; }
+    .tab.active { background: #fff; color: #1a2e5a; box-shadow: 0 1px 3px rgba(0,0,0,0.10); }
+    .badge { background: #e67e22; color: #fff; border-radius: 10px; font-size: 0.62rem; padding: 1px 7px; line-height: 1.5; }
+    .badge:empty { display: none; }
+
+    /* ── Records view ── */
+    #records-view { flex: 1; overflow: auto; padding: 20px 24px 40px; display: none; }
+    body.view-records #records-view { display: block; }
+    body.view-records #main, body.view-records #btn-dl, body.view-records #btn-dl-all { display: none; }
+    .rec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .rec-head h2 { font-size: 1.05rem; margin-right: 8px; }
+    .rec-search {
+      width: 280px; border: 1.5px solid #dfe4ee; border-radius: 8px; background: #fff;
+      padding: 7px 10px; font-size: 0.8rem; color: #1a2e5a; outline: none;
+    }
+    .rec-search:focus { border-color: #2454c7; }
+    .chips { display: flex; gap: 4px; }
+    .chip {
+      border: 1.5px solid #e5e9f0; background: #fff; color: #5a6a8a; border-radius: 20px;
+      padding: 5px 12px; font-size: 0.74rem; font-weight: 600; cursor: pointer;
+    }
+    .chip.active { background: #1a2e5a; border-color: #1a2e5a; color: #fff; }
+    .rec-table {
+      width: 100%; border-collapse: separate; border-spacing: 0; background: #fff;
+      border: 1px solid #e5e9f0; border-radius: 12px; overflow: hidden; font-size: 0.78rem;
+    }
+    .rec-table th {
+      background: #f8f9fc; text-align: left; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.5px;
+      color: #8090b0; padding: 10px 12px; border-bottom: 1px solid #e5e9f0; font-weight: 700; white-space: nowrap;
+    }
+    .rec-table td { padding: 10px 12px; border-bottom: 1px solid #f0f2f6; vertical-align: middle; }
+    .rec-table tr:last-child td { border-bottom: none; }
+    .rec-table tbody tr:hover td { background: #fafbfd; }
+    .rec-table tr.is-done td { background: #f5fbf7; color: #6a7a8a; }
+    .rec-table tr.is-done:hover td { background: #eef8f2; }
+    .rec-table .prno { font-weight: 700; color: #1a2e5a; cursor: pointer; white-space: nowrap; }
+    .rec-table .prno:hover { color: #2454c7; text-decoration: underline; }
+    .rec-table .sub { font-size: 0.66rem; color: #a0aec0; margin-top: 2px; font-weight: 500; }
+    .rec-table .purpose { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rec-table .r { text-align: right; white-space: nowrap; }
+    .rec-table .nowrap { white-space: nowrap; }
+    .rec-table .c { text-align: center; }
+    .done-btn {
+      border: 1.5px solid #d0d8e8; background: #fff; color: #5a6a8a; border-radius: 20px;
+      padding: 4px 12px; font-size: 0.72rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.12s;
+    }
+    .done-btn:hover { border-color: #1a7a4a; color: #1a7a4a; }
+    .done-btn.done { background: #1a7a4a; border-color: #1a7a4a; color: #fff; }
+    .done-btn.done:hover { background: #156040; }
+    .icon-btn { border: none; background: transparent; cursor: pointer; padding: 5px 7px; border-radius: 6px; color: #5a6a8a; font-size: 0.85rem; }
+    .icon-btn:hover { background: #eef2fb; color: #2454c7; }
+    .icon-btn.danger:hover { background: #fef2f2; color: #c0392b; }
+    .rec-empty { text-align: center; padding: 50px 20px; color: #a0aec0; background: #fff; border: 1.5px dashed #d0d8e8; border-radius: 12px; font-size: 0.85rem; }
+    .rec-foot { margin-top: 10px; font-size: 0.68rem; color: #a0aec0; }
+
+    /* status strip in the editor */
+    .status-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 10px 16px; margin-bottom: 14px;
+      font-size: 0.78rem; color: #5a6a8a;
+    }
+    .status-strip.done { background: #f0faf4; border-color: #bfe3cd; color: #1a7a4a; }
+    .status-strip b { color: inherit; }
+    .pr-card.done { opacity: 0.75; }
+    .pr-card .ok { color: #1a7a4a; font-weight: 700; }
+
+    #toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 999; }
+    .toast {
+      background: #fff; border-left: 3px solid #2454c7; color: #1a2e5a; padding: 10px 16px; border-radius: 8px;
+      font-size: 0.8rem; font-weight: 500; box-shadow: 0 4px 20px rgba(0,0,0,0.12); max-width: 340px;
+      animation: slideIn 0.2s ease;
+    }
+    .toast.success { border-color: #1a7a4a; } .toast.error { border-color: #c0392b; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+  </style>
+</head>
+<body>
+
+<div id="topbar">
+  <div class="logo"><img src="./DICT-Logo-icon_only.png" alt=""> RFQ Generator <small>PR &rarr; Request for Price Quotation</small></div>
+  <div class="tabs">
+    <button class="tab active" data-view="gen">&#9998; Generator</button>
+    <button class="tab" data-view="records">&#9776; Records <span class="badge" id="rec-badge" title="Pending"></span></button>
+  </div>
+  <div class="spacer"></div>
+  <span id="tpl-info" title="RFQ template in use"></span>
+  <button class="btn" id="btn-tpl" onclick="$('tpl-input').click()" title="Use a different RFQ template PDF (the layout is detected automatically)">&#128196; Change template</button>
+  <button class="btn" onclick="$('pr-input').click()">&#128194; Upload PR(s)</button>
+  <button class="btn btn-primary" id="btn-dl" onclick="downloadCurrent()" disabled>&#11015; Download RFQ</button>
+  <button class="btn btn-green" id="btn-dl-all" onclick="downloadAll()" disabled title="All pending PRs in one PDF">&#11015; Download all pending</button>
+  <input type="file" id="pr-input" accept=".pdf,application/pdf" multiple hidden>
+  <input type="file" id="tpl-input" accept=".pdf,application/pdf" hidden>
+  <input type="file" id="import-input" accept=".json,application/json" hidden>
+</div>
+
+<div id="tpl-banner">
+  &#9888; RFQ template (rfq-template.pdf) could not be loaded automatically. Choose a template PDF once &mdash; it will be remembered on this computer.
+  <button class="btn btn-sm" onclick="$('tpl-input').click()">Choose template PDF</button>
+</div>
+
+<div id="main" class="empty">
+  <div id="welcome">
+    <div class="drop-card" onclick="$('pr-input').click()">
+      <div class="icon">&#128203;</div>
+      <h2>Upload Purchase Request(s)</h2>
+      <p>Drop one or more PR PDFs here, or click to browse.<br>
+         PR No., ABC (total) and all items are read automatically and filled into the RFQ form.</p>
+      <p id="welcome-rec" style="margin-top:10px"></p>
+      <div class="steps">
+        <span class="step"><b>1</b> Upload PR</span>
+        <span class="step"><b>2</b> Check / adjust</span>
+        <span class="step"><b>3</b> Download RFQ PDF</span>
+      </div>
+    </div>
+  </div>
+
+  <aside id="sidebar">
+    <h3>Pending PRs <span id="pr-count"></span></h3>
+    <div id="pr-list"></div>
+    <button class="btn add" onclick="$('pr-input').click()">&#43; Add PR</button>
+  </aside>
+
+  <section id="editor"></section>
+
+  <section id="preview">
+    <div class="bar">
+      <span class="panel-title">RFQ Preview</span>
+      <span class="status" id="pv-status"></span>
+    </div>
+    <div id="pv-pages"></div>
+  </section>
+</div>
+
+<div id="records-view">
+  <div class="rec-head">
+    <h2>Records</h2>
+    <input class="rec-search" id="rec-search" placeholder="Search PR no., canvass no., purpose, item&hellip;">
+    <div class="chips" id="rec-chips"></div>
+    <div class="spacer"></div>
+    <button class="btn btn-sm" onclick="exportDB()" title="Save a backup of all records">&#11015; Export</button>
+    <button class="btn btn-sm" onclick="$('import-input').click()" title="Restore / merge records from a backup">&#11014; Import</button>
+  </div>
+  <div id="rec-body"></div>
+  <div class="rec-foot">Records are saved in this browser (localStorage). Use Export to back them up or move them to another computer.</div>
+</div>
+
+<div id="toast-container"></div>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const { PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = PDFLib;
+const $ = id => document.getElementById(id);
+const STD_FONTS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/';
+
+/* ════════════════════════════════════════════════════════════
+ * RFQ template geometry  (AFD-PIM-FPR-004, 8.5" x 13")
+ * Points, measured from the TOP-LEFT of the page.
+ * Static parts are copied from the template page itself; only the
+ * values and the item rows are drawn, so the table can grow.
+ * ════════════════════════════════════════════════════════════ */
+const TPL = {
+  w: 612, h: 936,
+  head:        { top: 0,   bottom: 557.2 },   // logo … IMPORTANT … table header row
+  tableHeader: { top: 531, bottom: 557.2 },   // repeated on continuation pages
+  closing:     { top: 653, bottom: 683 },     // "After having carefully read …"
+  supplier:    { top: 694, bottom: 826 },     // Supplier's Representative … Date of Quotation
+  footer:      { top: 845, bottom: 936 },     // office address
+  rowsTop: 556.6,
+  contentBottom: 840,
+  contTop: 54,                                 // where content starts on continuation pages
+  cols: [48.4, 85.4, 135.4, 169.4, 375.4, 419.4, 471.4, 511.4, 556.4],
+  fields: {
+    prNo:     { x0: 256.4, x1: 359.4, base: 184.9 },
+    abc:      { x0: 256.4, x1: 359.4, base: 197.7 },
+    canvass:  { x0: 441.4, x1: 560.4, base: 184.9 },
+    date:     { x0: 441.4, x1: 560.4, base: 197.7 },
+    deadline: { x0: 72,    x1: 227.3, base: 282.2 },
+  },
+};
+
+// ── State ──────────────────────────────────────────────────
+const state = { prs: [], selId: null, template: null, view: 'gen', filter: 'all', search: '' };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+// ── Utils ──────────────────────────────────────────────────
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const fmtDate = d => `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+function addWorkingDays(d, n) {
+  const r = new Date(d);
+  while (n > 0) { r.setDate(r.getDate() + 1); if (r.getDay() !== 0 && r.getDay() !== 6) n--; }
+  return r;
+}
+const parseNum = s => { const v = parseFloat(String(s || '').replace(/[^\d.\-]/g, '')); return isNaN(v) ? null : v; };
+const fmtMoney = v => v == null ? '' : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function bytesToB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+function b64ToBytes(b64) { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function nextSerial(s) {
+  const m = String(s || '').match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return '';
+  const n = String(parseInt(m[2], 10) + 1).padStart(m[2].length, '0');
+  return m[1] + n + m[3];
+}
+function toast(msg, type = 'info') {
+  const d = document.createElement('div');
+  d.className = 'toast ' + type; d.textContent = msg;
+  $('toast-container').appendChild(d);
+  setTimeout(() => d.remove(), type === 'error' ? 6000 : 3500);
+}
+
+// ── Template geometry auto-detection ───────────────────────
+// A changed template is measured instead of assumed: text anchors come from pdf.js,
+// lines / the blue header band from a rendered bitmap of the template page.
+const TPL_DEFAULT = JSON.parse(JSON.stringify(TPL));
+async function detectGeometry(bytes) {
+  const doc = await pdfjsLib.getDocument({ data: bytes.slice(), standardFontDataUrl: STD_FONTS, disableFontFace: true }).promise;
+  try {
+    const page = await doc.getPage(1);
+    const v1 = page.getViewport({ scale: 1 });
+    const g = { w: v1.width, h: v1.height };
+    const tc = await page.getTextContent();
+    const T = tc.items.filter(i => i.str.trim()).map(i => ({ s: i.str.trim(), x: i.transform[4], y: v1.height - i.transform[5], w: i.width }));
+    const find = (re, pred = () => true) => T.find(t => re.test(t.s) && pred(t));
+    const need = (name, t) => { if (!t) throw new Error(name + ' not found'); return t; };
+
+    const closing = need('"After having carefully read…"', find(/^After having carefully/i));
+    const supplier = need('"Supplier’s Representative"', find(/^Supplier.?s Representative/i));
+    const prLabel = need('"Purchase Request No."', find(/^Purchase Request No/i));
+    const abcLabel = need('"Approved Budget"', find(/^Approved Budget/i));
+    const dateLabel = need('"Date:"', find(/^Date:?$/i, t => t.x > 300 && t.y < 260));
+    const deadline = need('deadline underscores', find(/^_{10,}/, t => t.y < 400));
+    const closeBase = closing.y, supBase = supplier.y;
+    Object.assign(g, { closing: { top: closeBase - 11.5, bottom: closeBase + 18.5 } });
+
+    // "NAME" placeholders above Canvasser / BAC Chairman (left to right)
+    const names = T.filter(t => /^NAME$/.test(t.s) && t.y < 400).sort((a, b) => a.x - b.x);
+    if (names.length === 2) g.sigNames = names.map(t => ({ cx: t.x + t.w / 2, base: t.y, w: t.w }));
+
+    // the template's own "Page 1 of 1" (footer): remember where the numbers sit
+    const pgWord = find(/Page\s*$/i, t => t.y > 700);
+    if (pgWord) {
+      const nums = T.filter(t => Math.abs(t.y - pgWord.y) < 1.5 && t.x >= pgWord.x + pgWord.w - 1);
+      if (nums.length) g.footerPage = { x: Math.min(...nums.map(t => t.x)), base: pgWord.y, x1: Math.max(...nums.map(t => t.x + t.w)), size: 8 };
+    }
+
+    // bitmap: blue header band + vertical rules
+    const S = 2, vp = page.getViewport({ scale: S });
+    const cv = document.createElement('canvas'); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+    await page.render({ canvasContext: cx, viewport: vp }).promise;
+    const px = (x, y) => cx.getImageData(Math.round(x * S), Math.round(y * S), 1, 1).data;
+    const isBlue = d => d[2] > 110 && d[0] < 50 && d[1] < 100;
+    const isDark = d => d[0] < 110 && d[1] < 110 && d[2] < 110;
+
+    // footer: first wide horizontal rule below the supplier block (image or underscores)
+    const rowInk = y => {
+      const row = cx.getImageData(0, Math.round(y * S), cv.width, 1).data; let n = 0;
+      for (let x = 0; x < cv.width; x++) if (row[x * 4] < 200 || row[x * 4 + 1] < 200 || row[x * 4 + 2] < 200) n++;
+      return n / S;
+    };
+    let ruleY = null;
+    for (let y = supBase + 40; y < v1.height - 20; y += 0.5) if (rowInk(y) >= 400) { ruleY = y; break; }
+    if (ruleY == null) throw new Error('footer rule not found');
+    g.footer = { top: ruleY - 1, bottom: v1.height };
+    g.contentBottom = g.footer.top - 5;
+    let supBot = supBase + 100;
+    for (let y = ruleY - 1; y > supBase + 20; y -= 0.5) if (rowInk(y) > 2) { supBot = y + 1; break; }
+    g.supplier = { top: supBase - 12.4, bottom: supBot };
+
+    // header band: longest blue run on a few x positions below the IMPORTANT list
+    let band = null;
+    for (const x of [50, 52, 54, 76, 80]) {
+      const col = cx.getImageData(Math.round(x * S), 0, 1, cv.height).data;
+      let st = -1;
+      for (let y = 0; y <= cv.height; y++) {
+        const b = y < cv.height && isBlue([col[y * 4], col[y * 4 + 1], col[y * 4 + 2]]);
+        if (b && st < 0) st = y;
+        if (!b && st >= 0) { if (y - st > 20 && (!band || y - st > band.e - band.s)) band = { s: st, e: y }; st = -1; }
+      }
+    }
+    if (!band) throw new Error('blue table header not found');
+    const hdrTop = band.s / S - 0.9, hdrBot = band.e / S + 0.6;
+    g.tableHeader = { top: hdrTop, bottom: hdrBot + 0.6 };
+    g.head = { top: 0, bottom: hdrBot + 0.6 };
+    g.rowsTop = hdrBot;
+
+    // dark vertical rules, scanned along one horizontal line
+    const runs = (y, from = 0, to = v1.width) => {
+      const row = cx.getImageData(0, Math.round(y * S), cv.width, 1).data, out = [];
+      let st = -1;
+      for (let x = Math.round(from * S); x <= Math.round(to * S); x++) {
+        const d = x < cv.width ? [row[x * 4], row[x * 4 + 1], row[x * 4 + 2]] : [255, 255, 255];
+        const k = isDark(d);
+        if (k && st < 0) st = x;
+        if (!k && st >= 0) { if (x - st <= 4) out.push((st + x) / 2 / S); st = -1; }
+      }
+      return out;
+    };
+    const cols = runs(hdrBot + 6);
+    if (cols.length === 9) g.cols = cols.map(c => +(c - 0.1).toFixed(1));
+    const boxRule = runs(prLabel.y - 8.4);       // just below the box's top rule, above the text
+    if (boxRule.length >= 6) {
+      const r = boxRule.map(c => +(c - 0.1).toFixed(1));
+      g.fields = {
+        prNo:     { x0: r[1], x1: r[2], base: prLabel.y },
+        abc:      { x0: r[1], x1: r[2], base: abcLabel.y },
+        canvass:  { x0: r[4], x1: r[5], base: prLabel.y },
+        date:     { x0: r[4], x1: r[5], base: dateLabel.y },
+        deadline: { x0: deadline.x, x1: deadline.x + deadline.w, base: deadline.y - 1.3 },
+      };
+    }
+    return g;
+  } finally { await doc.destroy(); }
+}
+function applyGeometry(g) {
+  delete TPL.footerPage; delete TPL.sigNames;
+  const keep = JSON.parse(JSON.stringify(TPL_DEFAULT));
+  const merged = Object.assign(keep, g || {});
+  merged.fields = Object.assign({}, TPL_DEFAULT.fields, (g && g.fields) || {});
+  Object.assign(TPL, merged);
+}
+
+// ── Template ───────────────────────────────────────────────
+const TPL_KEYS = { b64: 'rfqTemplateB64', name: 'rfqTemplateName', custom: 'rfqTemplateCustom' };
+async function fetchDefaultTemplate() {
+  try {
+    const r = await fetch('rfq-template.pdf', { cache: 'no-cache' });
+    if (r.ok) return new Uint8Array(await r.arrayBuffer());
+  } catch (_) { /* file:// or offline */ }
+  return null;
+}
+// Apply a template: measure its layout, remember it, refresh the UI.
+async function useTemplate(bytes, name, custom, quiet = false) {
+  let geomOk = true;
+  try { applyGeometry(await detectGeometry(bytes)); }
+  catch (err) {
+    geomOk = false; applyGeometry(null);
+    console.warn('Template layout detection failed:', err);
+    toast('Could not detect this template\'s layout (' + err.message + '). Using the standard AFD-PIM-FPR-004 positions.', 'error');
+  }
+  state.template = bytes; state.tplName = name; state.tplCustom = custom;
+  $('tpl-banner').classList.remove('show');
+  updateTplInfo();
+  if (current() && state.view === 'gen') renderEditor();
+  schedulePreview(0);
+  if (!quiet && geomOk) toast(custom ? `Template changed: ${name}` : 'Default template restored', 'success');
+}
+function updateTplInfo() {
+  $('tpl-info').innerHTML = state.template
+    ? (state.tplCustom ? `Template: <b>${esc(state.tplName)}</b><a data-reset-tpl title="Go back to rfq-template.pdf">reset</a>` : 'Template: default')
+    : '';
+}
+$('tpl-info').addEventListener('click', e => { if (e.target.closest('[data-reset-tpl]')) resetTemplate(); });
+async function resetTemplate() {
+  localStorage.removeItem(TPL_KEYS.custom); localStorage.removeItem(TPL_KEYS.name);
+  const bytes = await fetchDefaultTemplate();
+  if (!bytes) { state.template = null; updateTplInfo(); $('tpl-banner').classList.add('show'); toast('Default template (rfq-template.pdf) could not be loaded — choose a template PDF.', 'error'); return; }
+  await useTemplate(bytes, 'rfq-template.pdf', false);
+}
+async function initTemplate() {
+  const b64 = localStorage.getItem(TPL_KEYS.b64);
+  if (localStorage.getItem(TPL_KEYS.custom) === '1' && b64) {
+    await useTemplate(b64ToBytes(b64), localStorage.getItem(TPL_KEYS.name) || 'custom template', true, true);
+    return;
+  }
+  const bytes = await fetchDefaultTemplate();
+  if (bytes) { await useTemplate(bytes, 'rfq-template.pdf', false, true); return; }
+  if (b64) { await useTemplate(b64ToBytes(b64), localStorage.getItem(TPL_KEYS.name) || 'saved template', true, true); return; }
+  $('tpl-banner').classList.add('show');
+}
+$('tpl-input').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  try { await PDFDocument.load(bytes, { ignoreEncryption: true }); }
+  catch (err) { toast('Not a valid PDF: ' + err.message, 'error'); return; }
+  try {
+    localStorage.setItem(TPL_KEYS.b64, bytesToB64(bytes));
+    localStorage.setItem(TPL_KEYS.name, f.name);
+    localStorage.setItem(TPL_KEYS.custom, '1');
+  } catch (err) { toast('Template is in use but too large to remember: ' + err.message, 'error'); }
+  await useTemplate(bytes, f.name, true);
+});
+
+/* ════════════════════════════════════════════════════════════
+ * PR parsing
+ * ════════════════════════════════════════════════════════════ */
+function groupLines(items) {
+  const sorted = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const it of sorted) {
+    const ln = lines[lines.length - 1];
+    if (ln && Math.abs(ln.y - it.y) <= Math.max(2, it.h * 0.3)) ln.items.push(it);
+    else lines.push({ y: it.y, items: [it] });
+  }
+  lines.forEach(l => l.items.sort((a, b) => a.x - b.x));
+  return lines;
+}
+function joinItems(items) {
+  let out = '', prevEnd = null;
+  for (const it of items) {
+    if (prevEnd != null && it.x - prevEnd > it.h * 0.12 && !out.endsWith(' ')) out += ' ';
+    out += it.s; prevEnd = it.x + it.w;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+}
+const isNumeric = s => /^[₱P]?\s*[\d,]+(\.\d+)?$/.test(s.replace(/^PHP\s*/i, ''));
+const isBlank = s => !s || /^[_\s:.-]*$/.test(s);
+
+// ── OCR (only used when the PR No. is a stamped image, e.g. a PNPKI signature) ──
+const TESS_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+let ocrWorker = null;
+function loadScript(src) {
+  return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('could not load ' + src)); document.head.appendChild(s); });
+}
+async function getOCR() {
+  if (!ocrWorker) {
+    if (!window.Tesseract) await loadScript(TESS_URL);
+    const w = await Tesseract.createWorker('eng');
+    await w.setParameters({ tessedit_char_whitelist: '0123456789-', tessedit_pageseg_mode: '7' });
+    ocrWorker = w;
+  }
+  return ocrWorker;
+}
+// rect = {x0,y0,x1,y1} in viewport-scale-1 units (top-left origin)
+async function ocrRegion(page, rect) {
+  const S = 6, pad = 3;
+  const x0 = rect.x0 - pad, y0 = rect.y0 - pad, w = (rect.x1 - rect.x0) + 2 * pad, h = (rect.y1 - rect.y0) + 2 * pad;
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * S) + 40; c.height = Math.round(h * S) + 40;      // 20px white margin all round
+  const cx = c.getContext('2d');
+  cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+  const vp = page.getViewport({ scale: S, offsetX: -x0 * S + 20, offsetY: -y0 * S + 20 });
+  await page.render({ canvasContext: cx, viewport: vp }).promise;
+  const worker = await getOCR();
+  const { data } = await worker.recognize(c);
+  return (data.text || '').replace(/\s+/g, '').replace(/[–—−]/g, '-');
+}
+
+async function parsePR(bytes, fileName) {
+  const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const pr = {
+    id: newId(), createdAt: new Date().toISOString(), updatedAt: null, done: false, doneAt: null, downloadedAt: null,
+    fileName, prNo: '', prDate: '', purpose: '', abc: '', items: [], warnings: [],
+    canvassNo: '', date: fmtDate(new Date()), deadline: fmtDate(addWorkingDays(new Date(), 3)),
+    showCosts: false, fit: true,
+  };
+  let cols = null, done = false, cur = null, total = null, textFound = false;
+
+  for (let p = 1; p <= doc.numPages; p++) {
+    const page = await doc.getPage(p);
+    const vp = page.getViewport({ scale: 1 });
+    const tc = await page.getTextContent();
+    const items = [];
+    for (const i of tc.items) {
+      const s = (i.str || '').trim();
+      if (!s) continue;
+      const [x, y] = vp.convertToViewportPoint(i.transform[4], i.transform[5]);
+      items.push({ s, x, y, w: i.width, h: Math.hypot(i.transform[2], i.transform[3]) || 8 });
+    }
+    if (items.length) textFound = true;
+    const lines = groupLines(items);
+    const allAnnots = await page.getAnnotations();
+    const sigRects = allAnnots.filter(a => a.fieldType === 'Sig' || a.subtype === 'Stamp').map(a => {
+      const r = vp.convertToViewportRectangle(a.rect);
+      return { x0: Math.min(r[0], r[2]), x1: Math.max(r[0], r[2]), y0: Math.min(r[1], r[3]), y1: Math.max(r[1], r[3]) };
+    });
+    let ocrTarget = null;
+    const annots = allAnnots.map(a => {
+      const r = vp.convertToViewportRectangle(a.rect);
+      const text = (a.contentsObj && a.contentsObj.str) || (a.richText && a.richText.str)
+        || (Array.isArray(a.textContent) ? a.textContent.join(' ') : '') || (typeof a.fieldValue === 'string' ? a.fieldValue : '');
+      return { x0: Math.min(r[0], r[2]), x1: Math.max(r[0], r[2]), y0: Math.min(r[1], r[3]), y1: Math.max(r[1], r[3]), text: (text || '').trim() };
+    }).filter(a => a.text);
+
+    // ---- header fields ----
+    for (const ln of lines) {
+      ln.items.forEach((it, k) => {
+        const rest = () => joinItems(ln.items.slice(k + 1).filter(o => !isBlank(o.s) && o.x < it.x + 220));
+        let m;
+        if (!pr.prNo && (m = it.s.match(/^P\.?\s*R\.?\s*No\.?\s*:?\s*(.*)$/i))) {
+          let v = isBlank(m[1]) ? '' : m[1].replace(/_+/g, '').trim();
+          if (!v) v = rest();
+          if (!v) {
+            const a = annots.find(a => a.y1 > it.y - it.h - 6 && a.y0 < it.y + 6 && a.x1 > it.x && a.x0 < it.x + it.w + 220);
+            if (a) v = a.text;
+          }
+          if (!v) {   // a stamped / signature image sits on the blank — read it with OCR below
+            const sg = sigRects.find(r => r.y1 > it.y - it.h - 8 && r.y0 < it.y + 8 && r.x1 > it.x + it.w * 0.3 && r.x0 < it.x + it.w + 160);
+            if (sg) ocrTarget = sg;
+          }
+          pr.prNo = v;
+        }
+        if (!pr.prDate && (m = it.s.match(/^Date\s*:?\s*(.*)$/i)) && !cols) {
+          pr.prDate = isBlank(m[1]) ? rest() : m[1].trim();
+        }
+        if (!pr.purpose && /^Purpose\s*:?$/i.test(it.s)) {
+          const parts = [];
+          for (const l2 of lines) {
+            if (l2.y < ln.y - 2) continue;
+            if (l2.y > ln.y + 40) break;
+            const t = l2.items.filter(o => o.x > it.x + it.w + 4);
+            if (l2 !== ln && l2.items.some(o => /requested|signature|approved/i.test(o.s))) break;
+            if (t.length) parts.push(joinItems(t));
+          }
+          pr.purpose = parts.join(' ');
+        }
+      });
+    }
+
+    if (!pr.prNo && ocrTarget) {
+      try {
+        const txt = await ocrRegion(page, ocrTarget);
+        const m = txt.match(/\d{3,4}-\d{1,6}(?:-\d{1,6})?/);
+        if (m) { pr.prNo = m[0]; pr.prNoOcr = true; }
+      } catch (err) { console.warn('OCR failed:', err); }
+    }
+
+    // ---- item table ----
+    if (done) continue;
+    const hdrDesc = items.find(i => /^(item\s+)?description$/i.test(i.s) || /^item\s*description/i.test(i.s));
+    let startY = -Infinity;
+    if (hdrDesc) {
+      const near = items.filter(i => Math.abs(i.y - hdrDesc.y) < 16);
+      const find = re => near.filter(i => re.test(i.s));
+      const span = arr => arr.length ? { x0: Math.min(...arr.map(i => i.x)), x1: Math.max(...arr.map(i => i.x + i.w)) } : null;
+      const defs = [
+        ['no',    span(find(/^(stock|property|item\s*no|no\.?$|stock\s*\/?\s*property)/i))],
+        ['unit',  span(find(/^unit$/i))],
+        ['desc',  span([hdrDesc])],
+        ['qty',   span(find(/^(qty|quantity)/i))],
+        ['cost',  span(find(/^unit\s*(cost|price)/i))],
+        ['total', span(find(/^(total|amount)/i))],
+      ].filter(d => d[1]).map(([key, s]) => ({ key, ...s })).sort((a, b) => a.x0 - b.x0);
+      cols = defs.map((d, i) => ({
+        key: d.key,
+        from: i === 0 ? -Infinity : (defs[i - 1].x1 + d.x0) / 2,
+        to: i === defs.length - 1 ? Infinity : (d.x1 + defs[i + 1].x0) / 2,
+      }));
+      startY = Math.max(...near.map(i => i.y)) + 2;
+    }
+    if (!cols) continue;
+    const colOf = it => {
+      const x = isNumeric(it.s) ? it.x + it.w / 2 : it.x;
+      const c = cols.find(c => x >= c.from && x < c.to);
+      return c ? c.key : null;
+    };
+
+    for (const ln of lines) {
+      if (ln.y <= startY) continue;
+      const full = joinItems(ln.items);
+      if (/nothing\s+follows/i.test(full)) { done = true; break; }
+      if (/^(purpose|requested\s+by)/i.test(full)) { done = true; break; }
+      if (/AFD-PIM-|page\s+\d+\s+of\s+\d+/i.test(full) && ln.items.length <= 2) continue;
+      const cells = {};
+      for (const it of ln.items) {
+        const k = colOf(it); if (!k) continue;
+        (cells[k] = cells[k] || []).push(it);
+      }
+      const txt = k => cells[k] ? joinItems(cells[k]) : '';
+      if (ln.items.some(i => /^(grand\s+)?total\s*:?$/i.test(i.s))) {
+        const nums = ln.items.filter(i => isNumeric(i.s));
+        if (nums.length) total = parseNum(nums[nums.length - 1].s);
+        done = true; break;
+      }
+      const no = txt('no'), qty = txt('qty'), unit = txt('unit'), desc = txt('desc');
+      if (qty || /^\d+[a-z.]*$/i.test(no)) {
+        cur = { qty, unit, desc: desc, unitCost: txt('cost'), total: txt('total') };
+        pr.items.push(cur);
+      } else if (cur) {
+        if (desc) cur.desc += (cur.desc ? '\n' : '') + desc;
+        if (unit) cur.unit += ' ' + unit;
+        if (!cur.unitCost && txt('cost')) cur.unitCost = txt('cost');
+        if (!cur.total && txt('total')) cur.total = txt('total');
+      }
+    }
+  }
+  await doc.destroy();
+
+  if (!textFound) pr.warnings.push('No text found in this PDF (scanned image?). Please type the details manually.');
+  else if (!pr.items.length) pr.warnings.push('No items were detected in the PR table. Please add them manually.');
+  if (pr.prNoOcr) pr.warnings.push(`PR No. "${pr.prNo}" was read from a signature/stamp image by OCR — please check it.`);
+  else if (!pr.prNo) pr.warnings.push('PR No. was not found — please type it.');
+  if (total == null) {
+    const sum = pr.items.reduce((s, i) => s + (parseNum(i.total) || 0), 0);
+    if (sum) total = sum;
+  }
+  pr.abc = total != null ? fmtMoney(total) : '';
+  pr.items.forEach(i => { i.desc = i.desc.trim(); i.unit = i.unit.trim(); });
+  return pr;
+}
+
+/* ════════════════════════════════════════════════════════════
+ * RFQ PDF generation
+ * ════════════════════════════════════════════════════════════ */
+const SUBST = { '₱': 'PHP ', ' ': ' ', ' ': ' ', ' ': ' ', '−': '-', '\t': ' ' };
+function cleanText(font, s) {
+  let out = '';
+  for (const ch0 of String(s || '')) {
+    const ch = SUBST[ch0] ?? ch0;
+    try { font.encodeText(ch); out += ch; } catch (_) { out += '?'; }
+  }
+  return out;
+}
+function wrap(font, size, text, maxW) {
+  const words = cleanText(font, text).split(/ +/);
+  const lines = []; let line = '';
+  for (let w of words) {
+    const cand = line ? line + ' ' + w : w;
+    if (font.widthOfTextAtSize(cand, size) <= maxW) { line = cand; continue; }
+    if (line) lines.push(line);
+    // break very long words
+    while (font.widthOfTextAtSize(w, size) > maxW && w.length > 1) {
+      let k = w.length - 1;
+      while (k > 1 && font.widthOfTextAtSize(w.slice(0, k), size) > maxW) k--;
+      lines.push(w.slice(0, k)); w = w.slice(k);
+    }
+    line = w;
+  }
+  if (line || !lines.length) lines.push(line);
+  return lines;
+}
+
+// Fields that are left blank on the printed RFQ (remembered on this computer)
+const HID_KEY = 'rfqHiddenFields';
+function hiddenFields() {
+  try { return JSON.parse(localStorage.getItem(HID_KEY) || '{}') || {}; } catch (_) { return {}; }
+}
+// Names printed over the "NAME" placeholders (Canvasser, BAC Chairman) — same for every RFQ
+const SIG_KEY = 'rfqSignatories';
+const sigNames = () => { try { return JSON.parse(localStorage.getItem(SIG_KEY) || '{}') || {}; } catch (_) { return {}; } };
+function fieldBlock(key, label, pr, extra = '', attrs = '') {
+  const hid = hiddenFields()[key];
+  return `<div class="field ${hid ? 'is-hidden' : ''}" ${attrs}>
+    <label>${label}<button type="button" class="eye" data-hide-f="${key}" title="${hid ? 'Print this field again' : 'Leave this field blank on the RFQ'}">${hid ? 'Show' : 'Hide'}</button></label>
+    <input data-f="${key}" value="${esc(pr[key])}" ${extra}>
+    ${hid ? '<div class="hidnote">Hidden &mdash; left blank on the RFQ</div>' : ''}</div>`;
+}
+
+async function buildRFQ(prs) {
+  if (!state.template) throw new Error('RFQ template is not loaded');
+  const out = await PDFDocument.create();
+  const tplDoc = await PDFDocument.load(state.template, { ignoreEncryption: true });
+  const tpl = await out.embedPage(tplDoc.getPage(0));
+  const F = {
+    reg:  await out.embedFont(StandardFonts.TimesRoman),
+    bold: await out.embedFont(StandardFonts.TimesRomanBold),
+    it:   await out.embedFont(StandardFonts.TimesRomanItalic),
+    bi:   await out.embedFont(StandardFonts.TimesRomanBoldItalic),
+  };
+  for (const pr of prs) await renderPR(out, tpl, F, pr);
+  out.setTitle('Request for Price Quotation' + (prs.length === 1 && prs[0].prNo ? ' - PR ' + prs[0].prNo : ''));
+  out.setCreator('RFQ Generator');
+  return out.save();
+}
+
+function layoutRows(pr, F, fs) {
+  const C = TPL.cols, pad = 3.5, lh = fs * 1.22;
+  const cw = i => C[i + 1] - C[i] - 2 * pad;
+  const rows = pr.items.map((it, i) => {
+    const descLines = [];
+    String(it.desc || '').split('\n').forEach((para, k) => {
+      const font = k === 0 ? F.bold : F.reg;
+      wrap(font, fs, para.trim(), cw(3)).forEach(t => descLines.push({ t, font }));
+    });
+    const cell = (i2, s, font = F.reg) => wrap(font, fs, String(s || '').trim(), cw(i2)).filter(Boolean).map(t => ({ t, font }));
+    const cells = [
+      { lines: cell(0, String(i + 1)), align: 'center' },
+      { lines: cell(1, it.qty), align: 'center' },
+      { lines: cell(2, it.unit), align: 'center' },
+      { lines: descLines, align: 'left' },
+      { lines: pr.showCosts ? cell(4, it.unitCost) : [], align: 'right' },
+      { lines: pr.showCosts ? cell(5, it.total) : [], align: 'right' },
+      { lines: [], align: 'center' },
+      { lines: [], align: 'center' },
+    ];
+    const n = Math.max(1, ...cells.map(c => c.lines.length));
+    return { cells, h: n * lh + 2 * pad + 1, fs, lh, pad };
+  });
+  const nf = { nothingFollows: true, h: Math.max(15, lh + 2 * pad), fs, lh, pad };
+  return [...rows, nf];
+}
+
+async function renderPR(out, tpl, F, pr) {
+  const H = TPL.h, black = rgb(0, 0, 0);
+  const C = TPL.cols;
+  const closingH = TPL.closing.bottom - TPL.closing.top;
+  const supplierH = TPL.supplier.bottom - TPL.supplier.top;
+  const ORIG_GAP_SIG = TPL.supplier.top - TPL.closing.bottom, GAP_TABLE = 8, MIN_GAP_SIG = Math.min(20, ORIG_GAP_SIG);
+  const tailH = GAP_TABLE + closingH + MIN_GAP_SIG + supplierH;
+
+  // Choose font size: shrink (down to 7pt) so everything fits on one page if possible.
+  let rows = layoutRows(pr, F, 9);
+  if (pr.fit) {
+    for (const fs of [9, 8.5, 8, 7.5, 7]) {
+      const r = layoutRows(pr, F, fs);
+      const sum = r.reduce((s, x) => s + x.h, 0);
+      if (TPL.rowsTop + sum + tailH <= TPL.contentBottom) { rows = r; break; }
+    }
+  }
+
+  const pages = [];
+  const newPage = first => {
+    const pg = out.addPage([TPL.w, H]);
+    piece(pg, TPL.footer, TPL.footer.top);
+    if (first) piece(pg, TPL.head, TPL.head.top);
+    pages.push(pg);
+    return pg;
+  };
+  let page = newPage(true);
+  let y = TPL.rowsTop;
+
+  // Header values
+  const fl = TPL.fields;
+  fitText(page, pr.prNo, fl.prNo, F.bold);
+  const hid = hiddenFields();
+  if (!hid.abc) fitText(page, pr.abc ? 'PHP ' + pr.abc.replace(/^(PHP|₱|P)\s*/i, '') : '', fl.abc, F.bold);
+  fitText(page, pr.canvassNo, fl.canvass, F.bold);
+  if (!hid.date) fitText(page, pr.date, fl.date, F.bold);
+  if (!hid.deadline) fitText(page, pr.deadline, fl.deadline, F.bold, 9, 'center');
+
+  // Canvasser / BAC Chairman names over the template's "NAME" placeholders
+  if (TPL.sigNames) {
+    const sn = sigNames();
+    [sn.canvasser, sn.chair].forEach((name, i) => {
+      const ph = TPL.sigNames[i];
+      name = cleanText(F.bold, name).trim();
+      if (!name || !ph) return;
+      page.drawRectangle({ x: ph.cx - ph.w / 2 - 1.5, y: H - ph.base - 2.2, width: ph.w + 3, height: 10.5, color: rgb(1, 1, 1) });
+      let size = 9; while (size > 6 && F.bold.widthOfTextAtSize(name, size) > 175) size -= 0.25;
+      page.drawText(name, { x: ph.cx - F.bold.widthOfTextAtSize(name, size) / 2, y: H - ph.base, size, font: F.bold, color: black });
+    });
+  }
+
+  // Item rows
+  for (const row of rows) {
+    if (y + row.h > TPL.contentBottom) {
+      page = newPage(false);
+      piece(page, TPL.tableHeader, TPL.contTop);
+      y = TPL.contTop + (TPL.tableHeader.bottom - TPL.tableHeader.top) - 0.6;
+    }
+    drawRow(page, row, y);
+    y += row.h;
+  }
+
+  // Closing paragraph + supplier block
+  if (y + tailH > TPL.contentBottom) { page = newPage(false); y = TPL.contTop - GAP_TABLE; }
+  const closingTop = y + GAP_TABLE;
+  piece(page, TPL.closing, closingTop);
+  const room = TPL.contentBottom - (closingTop + closingH) - supplierH;
+  const gap = Math.max(MIN_GAP_SIG, Math.min(ORIG_GAP_SIG, room));
+  piece(page, TPL.supplier, closingTop + closingH + gap);
+
+  if (pages.length > 1) {
+    pages.forEach((pg, i) => {
+      const fp = TPL.footerPage;
+      if (fp) {
+        // the template prints "Page 1 of 1": paint over the numbers and write the real ones, same style
+        const blue = rgb(0.184, 0.329, 0.588), sz = fp.size;
+        pg.drawRectangle({ x: fp.x - 0.5, y: H - fp.base - sz * 0.3, width: fp.x1 - fp.x + 2, height: sz * 1.15, color: rgb(1, 1, 1) });
+        let x = fp.x;
+        for (const [t, f] of [[String(i + 1), F.bi], [' of ', F.it], [String(pages.length), F.bi]]) {
+          pg.drawText(t, { x, y: H - fp.base, size: sz, font: f, color: blue });
+          x += f.widthOfTextAtSize(t, sz);
+        }
+      } else {
+        const s = `Page ${i + 1} of ${pages.length}`;
+        const w = F.reg.widthOfTextAtSize(s, 7.5);
+        pg.drawText(s, { x: C[C.length - 1] - w, y: H - (TPL.footer.top - 2), size: 7.5, font: F.reg, color: rgb(0.35, 0.35, 0.35) });
+      }
+    });
+  }
+
+  function drawRow(pg, row, top) {
+    const bottom = top + row.h;
+    for (const x of C) pg.drawLine({ start: { x, y: H - top }, end: { x, y: H - bottom }, thickness: 0.75, color: black });
+    pg.drawLine({ start: { x: C[0], y: H - bottom }, end: { x: C[C.length - 1], y: H - bottom }, thickness: 0.75, color: black });
+    const base0 = top + row.pad + row.fs * 0.82;
+    if (row.nothingFollows) {
+      const s = 'x-x-x-x-NOTHING FOLLOWS-x-x-x-x';
+      const w = F.reg.widthOfTextAtSize(s, row.fs);
+      pg.drawText(s, { x: (C[3] + C[4]) / 2 - w / 2, y: H - (top + row.h / 2 + row.fs * 0.32), size: row.fs, font: F.reg, color: black });
+      return;
+    }
+    row.cells.forEach((cell, ci) => {
+      cell.lines.forEach((ln, li) => {
+        const w = ln.font.widthOfTextAtSize(ln.t, row.fs);
+        const x = cell.align === 'center' ? (C[ci] + C[ci + 1]) / 2 - w / 2
+                : cell.align === 'right'  ? C[ci + 1] - row.pad - w
+                : C[ci] + row.pad;
+        pg.drawText(ln.t, { x, y: H - (base0 + li * row.lh), size: row.fs, font: ln.font, color: black });
+      });
+    });
+  }
+  function piece(pg, region, destTop) {
+    const hgt = region.bottom - region.top;
+    pg.pushOperators(pushGraphicsState(), rectangle(0, H - destTop - hgt, TPL.w, hgt), clip(), endPath());
+    pg.drawPage(tpl, { x: 0, y: -(destTop - region.top) });
+    pg.pushOperators(popGraphicsState());
+  }
+  function fitText(pg, s, f, font, maxSize = 9, align = 'left') {
+    s = cleanText(font, s).trim();
+    if (!s) return;
+    const avail = f.x1 - f.x0 - 8;
+    let size = maxSize;
+    while (size > 5 && font.widthOfTextAtSize(s, size) > avail) size -= 0.25;
+    const w = font.widthOfTextAtSize(s, size);
+    const x = align === 'center' ? (f.x0 + f.x1) / 2 - w / 2 : f.x0 + 4;
+    pg.drawText(s, { x, y: H - f.base, size, font, color: black });
+  }
+}
+
+/* ════════════════════════════════════════════════════════════
+ * UI
+ * ════════════════════════════════════════════════════════════ */
+const current = () => state.prs.find(p => p.id === state.selId) || null;
+
+/* ── localStorage database ─────────────────────────────────── */
+const DB_KEY = 'rfqRecords.v1';
+function loadDB() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(DB_KEY) || '[]');
+    return Array.isArray(arr) ? arr.filter(r => r && r.id && Array.isArray(r.items)) : [];
+  } catch (_) { return []; }
+}
+let saveTimer = null;
+function saveDB(now = false) {
+  clearTimeout(saveTimer);
+  const write = () => {
+    try { localStorage.setItem(DB_KEY, JSON.stringify(state.prs)); }
+    catch (err) { toast('Could not save records: ' + err.message, 'error'); }
+  };
+  if (now) write(); else saveTimer = setTimeout(write, 300);
+}
+window.addEventListener('beforeunload', () => saveDB(true));
+function touch(pr) { pr.updatedAt = new Date().toISOString(); saveDB(); }
+const normNo = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+const fmtShort = iso => { if (!iso) return ''; const d = new Date(iso); return `${MONTHS[d.getMonth()].slice(0, 3)} ${d.getDate()}, ${d.getFullYear()}`; };
+
+function setDone(id, done) {
+  const pr = state.prs.find(p => p.id === id);
+  if (!pr) return;
+  pr.done = done;
+  pr.doneAt = done ? new Date().toISOString() : null;
+  touch(pr);
+  render(false);
+  toast(done ? `PR ${pr.prNo || ''} marked as done` : `PR ${pr.prNo || ''} moved back to pending`, done ? 'success' : 'info');
+}
+function deleteRecord(id) {
+  const pr = state.prs.find(p => p.id === id);
+  if (!pr || !confirm(`Delete PR ${pr.prNo || pr.fileName} from records?`)) return;
+  state.prs = state.prs.filter(p => p.id !== id);
+  if (state.selId === id) state.selId = null;
+  saveDB(true);
+  render();
+}
+function openRecord(id) { state.selId = id; setView('gen'); }
+function setView(v) {
+  state.view = v;
+  document.body.classList.toggle('view-records', v === 'records');
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === v));
+  render();
+}
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => setView(t.dataset.view)));
+
+function exportDB() {
+  const blob = new Blob([JSON.stringify({ app: 'rfq-generator', version: 1, exportedAt: new Date().toISOString(), records: state.prs }, null, 1)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `rfq-records_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+$('import-input').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const recs = (Array.isArray(data) ? data : data.records || []).filter(r => r && r.id && Array.isArray(r.items));
+    let added = 0, updated = 0;
+    for (const r of recs) {
+      const i = state.prs.findIndex(p => p.id === r.id);
+      if (i >= 0) { state.prs[i] = r; updated++; } else { state.prs.push(r); added++; }
+    }
+    saveDB(true); render();
+    toast(`Imported: ${added} new, ${updated} updated`, 'success');
+  } catch (err) { toast('Import failed: ' + err.message, 'error'); }
+});
+
+/* ── Upload ────────────────────────────────────────────────── */
+$('pr-input').addEventListener('change', e => {
+  const files = [...e.target.files]; e.target.value = '';
+  addFiles(files);
+});
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if ([...e.dataTransfer.types].includes('Files')) { dragDepth++; document.body.classList.add('drag-over'); } });
+document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('drag-over'); } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('drag-over');
+  addFiles([...e.dataTransfer.files]);
+});
+
+async function addFiles(files) {
+  const pdfs = files.filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+  if (!pdfs.length) { toast('Please choose PR files in PDF format.', 'error'); return; }
+  let lastCanvass = localStorage.getItem('rfqLastCanvass') || '';
+  let firstId = null, added = 0;
+  for (const f of pdfs) {
+    try {
+      const pr = await parsePR(new Uint8Array(await f.arrayBuffer()), f.name);
+      const dup = pr.prNo && state.prs.find(p => normNo(p.prNo) === normNo(pr.prNo));
+      if (dup) {
+        toast(`PR ${dup.prNo} is already in Records${dup.done ? ' (Done)' : ''} — opened the saved one. Delete it first to re-import.`, 'info');
+        firstId = firstId || dup.id;
+        continue;
+      }
+      if (lastCanvass) { pr.canvassNo = nextSerial(lastCanvass); lastCanvass = pr.canvassNo; }
+      state.prs.push(pr);
+      firstId = firstId || pr.id;
+      added++;
+      if (pr.warnings.length) toast(`${f.name}: ${pr.warnings[0]}`, 'error');
+    } catch (err) {
+      console.error(err);
+      toast(`Could not read ${f.name}: ${err.message}`, 'error');
+    }
+  }
+  if (added) { saveDB(true); toast(`${added} PR(s) added to Records`, 'success'); }
+  if (firstId) { state.selId = firstId; setView('gen'); }
+}
+
+/* ── Rendering ─────────────────────────────────────────────── */
+const pendingList = () => state.prs.filter(p => !p.done);
+function render(refreshPreview = true) {
+  const pr = current();
+  const pend = pendingList();
+  $('rec-badge').textContent = pend.length || '';
+  $('main').classList.toggle('empty', !pr);
+  $('btn-dl').disabled = !pr;
+  $('btn-dl-all').disabled = pend.length < 2;
+  $('welcome-rec').innerHTML = state.prs.length
+    ? `You have <b>${pend.length}</b> pending of ${state.prs.length} saved PR(s) &mdash; <a href="#" onclick="event.stopPropagation();setView('records');return false">open Records</a>`
+    : '';
+  if (state.view === 'records') { renderRecords(); return; }
+  renderList();
+  renderEditor();
+  if (refreshPreview) schedulePreview(0);
+}
+
+function renderList() {
+  const pend = pendingList();
+  const cur = current();
+  const list = [...pend].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  if (cur && cur.done) list.unshift(cur);
+  $('pr-count').textContent = `(${pend.length})`;
+  $('pr-list').innerHTML = list.length ? list.map(pr => `
+    <div class="pr-card ${pr.id === state.selId ? 'active' : ''} ${pr.done ? 'done' : ''}" data-id="${pr.id}">
+      <button class="rm" data-rm="${pr.id}" title="Delete record">&times;</button>
+      <div class="no">PR ${esc(pr.prNo || '(no number)')} ${pr.done ? '<span class="ok">&#10003; Done</span>' : ''}</div>
+      <div class="file">${esc(pr.fileName)}</div>
+      <div class="meta"><span>${pr.items.length} item(s)</span><span>ABC ${esc(pr.abc || '—')}</span>
+        ${pr.warnings && pr.warnings.length ? '<span class="warn">&#9888; check</span>' : ''}</div>
+    </div>`).join('')
+    : '<div style="font-size:0.74rem;color:#a0aec0;padding:10px 6px">No pending PRs &#127881;</div>';
+}
+$('pr-list').addEventListener('click', e => {
+  const rm = e.target.closest('[data-rm]');
+  if (rm) { deleteRecord(rm.dataset.rm); return; }
+  const card = e.target.closest('.pr-card');
+  if (card && card.dataset.id !== state.selId) { state.selId = card.dataset.id; render(); }
+});
+
+function renderRecords() {
+  const all = [...state.prs].sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const nDone = all.filter(p => p.done).length;
+  const counts = { all: all.length, pending: all.length - nDone, done: nDone };
+  $('rec-chips').innerHTML = [['all', 'All'], ['pending', 'Pending'], ['done', 'Done']].map(([k, l]) =>
+    `<button class="chip ${state.filter === k ? 'active' : ''}" data-filter="${k}">${l} (${counts[k]})</button>`).join('');
+  const q = state.search.trim().toLowerCase();
+  const rows = all.filter(p =>
+    (state.filter === 'all' || (state.filter === 'done') === !!p.done) &&
+    (!q || [p.prNo, p.canvassNo, p.purpose, p.fileName, p.abc, ...p.items.map(i => i.desc)].join(' ').toLowerCase().includes(q)));
+  if (!all.length) {
+    $('rec-body').innerHTML = `<div class="rec-empty">No records yet. Upload a PR and it will be saved here automatically.</div>`;
+    return;
+  }
+  if (!rows.length) { $('rec-body').innerHTML = `<div class="rec-empty">No records match.</div>`; return; }
+  $('rec-body').innerHTML = `
+    <table class="rec-table">
+      <thead><tr>
+        <th>PR No.</th><th>Canvass No.</th><th class="r">ABC (PHP)</th><th class="c">Items</th><th>Purpose</th>
+        <th>RFQ Date</th><th>Deadline</th><th>Added</th><th>Status</th><th></th>
+      </tr></thead>
+      <tbody>${rows.map(p => `
+        <tr class="${p.done ? 'is-done' : ''}" data-id="${p.id}">
+          <td><div class="prno" data-open="${p.id}" title="Open in generator">${esc(p.prNo || '(no number)')}</div>
+              <div class="sub">${p.downloadedAt ? 'RFQ downloaded ' + fmtShort(p.downloadedAt) : 'RFQ not downloaded yet'}</div></td>
+          <td class="nowrap">${esc(p.canvassNo) || '<span class="sub">—</span>'}</td>
+          <td class="r">${esc(p.abc) || '—'}</td>
+          <td class="c">${p.items.length}</td>
+          <td><div class="purpose" title="${esc(p.purpose)}">${esc(p.purpose) || '<span class="sub">—</span>'}</div>
+              <div class="sub">${esc(p.fileName)}</div></td>
+          <td class="nowrap">${esc(p.date)}</td>
+          <td class="nowrap">${esc(p.deadline)}</td>
+          <td class="nowrap">${fmtShort(p.createdAt)}</td>
+          <td class="nowrap">
+            <button class="done-btn ${p.done ? 'done' : ''}" data-done="${p.id}" title="${p.done ? 'Click to mark as pending' : 'Click to mark as done'}">
+              ${p.done ? '&#10003; Done' : '&#9675; Mark done'}</button>
+            ${p.done ? `<div class="sub">${fmtShort(p.doneAt)}</div>` : ''}
+          </td>
+          <td class="nowrap">
+            <button class="icon-btn" data-open="${p.id}" title="Open / edit">&#9998;</button>
+            <button class="icon-btn" data-dl="${p.id}" title="Download RFQ">&#11015;</button>
+            <button class="icon-btn danger" data-del-rec="${p.id}" title="Delete">&#128465;</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+$('rec-chips').addEventListener('click', e => {
+  const c = e.target.closest('[data-filter]');
+  if (c) { state.filter = c.dataset.filter; renderRecords(); }
+});
+$('rec-search').addEventListener('input', e => { state.search = e.target.value; renderRecords(); });
+$('rec-body').addEventListener('click', e => {
+  const t = e.target.closest('[data-done],[data-open],[data-dl],[data-del-rec]');
+  if (!t) return;
+  if (t.dataset.done) { const pr = state.prs.find(p => p.id === t.dataset.done); setDone(pr.id, !pr.done); }
+  else if (t.dataset.open) openRecord(t.dataset.open);
+  else if (t.dataset.dl) downloadRecord(t.dataset.dl);
+  else if (t.dataset.delRec) deleteRecord(t.dataset.delRec);
+});
+
+const SEC_KEY = 'rfqDetailsCollapsed';
+const detailsCollapsed = () => localStorage.getItem(SEC_KEY) === '1';
+function renderEditor() {
+  const pr = current();
+  const ed = $('editor');
+  if (!pr) { ed.innerHTML = ''; return; }
+  ed.innerHTML = `
+    <div class="status-strip ${pr.done ? 'done' : ''}">
+      <span>${pr.done ? `&#10003; <b>Done</b> &middot; marked ${fmtShort(pr.doneAt)}` : `Status: <b>Pending</b>${pr.downloadedAt ? ' &middot; RFQ downloaded ' + fmtShort(pr.downloadedAt) : ''}`}</span>
+      <button class="done-btn ${pr.done ? 'done' : ''}" data-toggle-done>${pr.done ? '&#8634; Mark as pending' : '&#10003; Mark as done'}</button>
+    </div>
+    ${pr.warnings.length ? `<div class="warnings">&#9888; ${pr.warnings.map(esc).join('<br>&#9888; ')}</div>` : ''}
+    <div class="section collapsible ${detailsCollapsed() ? 'collapsed' : ''}" id="sec-details">
+      <div class="panel-title" data-toggle-sec="details" title="Show / hide">
+        <span><span class="chev">&#9660;</span> RFQ Details</span>
+        <span class="sec-sum">${esc([pr.prNo && 'PR ' + pr.prNo, pr.canvassNo && 'Canvass ' + pr.canvassNo, pr.abc && 'PHP ' + pr.abc].filter(Boolean).join(' · '))}</span>
+        <span>${detailsCollapsed() ? 'Show' : 'Hide'}</span>
+      </div>
+      <div class="sec-body"><div class="grid2">
+        <div class="field"><label>Purchase Request No.</label><input data-f="prNo" class="${pr.prNo ? '' : 'missing'}" value="${esc(pr.prNo)}" placeholder="not printed on the PR — type it here"></div>
+        <div class="field"><label>Canvass No.</label><input data-f="canvassNo" value="${esc(pr.canvassNo)}" placeholder="e.g. 2026-12-001">
+          <div class="hint">Next PR will continue the numbering automatically</div></div>
+        ${fieldBlock('abc', 'Approved Budget for the Contract (ABC)', pr)}
+        ${fieldBlock('date', 'Date', pr)}
+        ${fieldBlock('deadline', 'Deadline for the submission of bids', pr, 'placeholder="e.g. December 15, 2026, 5:00 PM"', 'style="grid-column: span 2"')}
+        ${TPL.sigNames ? `
+        <div class="field"><label>Canvasser name</label><input data-sig="canvasser" value="${esc(sigNames().canvasser || '')}" placeholder="replaces “NAME” on the form"></div>
+        <div class="field"><label>BAC Chairman name</label><input data-sig="chair" value="${esc(sigNames().chair || '')}" placeholder="replaces “NAME” on the form">
+          </div>
+        <div class="hint" style="grid-column: span 2;font-size:0.64rem;color:#a0aec0;margin-top:-4px">Names are saved on this computer and used for every RFQ.</div>` : ''}
+      </div></div>
+    </div>
+    <div class="section">
+      <div class="panel-title">Items <span>${pr.items.length}</span></div>
+      <table class="items">
+        <thead><tr><th>#</th><th>Qty</th><th>Unit</th><th>Item Description <span style="text-transform:none;font-weight:500">(1st line is bold)</span></th>
+          <th>Unit Cost</th><th>Total</th><th></th></tr></thead>
+        <tbody>${pr.items.map((it, i) => `
+          <tr>
+            <td class="num">${i + 1}</td>
+            <td class="qty"><input data-i="${i}" data-k="qty" value="${esc(it.qty)}"></td>
+            <td class="unit"><input data-i="${i}" data-k="unit" value="${esc(it.unit)}"></td>
+            <td><textarea data-i="${i}" data-k="desc" rows="1">${esc(it.desc)}</textarea></td>
+            <td class="money"><input class="r" data-i="${i}" data-k="unitCost" value="${esc(it.unitCost)}"></td>
+            <td class="money"><input class="r" data-i="${i}" data-k="total" value="${esc(it.total)}"></td>
+            <td class="act"><button class="del" data-del="${i}" title="Remove item">&times;</button></td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <button class="btn btn-sm" style="margin-top:8px" data-add>&#43; Add item</button>
+      <div class="opts">
+        <label><input type="checkbox" data-opt="showCosts" ${pr.showCosts ? 'checked' : ''}> Print PR unit cost &amp; total in the RFQ</label>
+        <label><input type="checkbox" data-opt="fit" ${pr.fit ? 'checked' : ''}> Shrink text to fit one page when possible</label>
+      </div>
+    </div>
+    <div class="section">
+      <div class="panel-title">From the PR (reference only)</div>
+      <div class="info">
+        ${pr.prDate ? `<b>PR date:</b> ${esc(pr.prDate)}<br>` : ''}
+        ${pr.purpose ? `<b>Purpose:</b> ${esc(pr.purpose)}<br>` : ''}
+        <b>File:</b> ${esc(pr.fileName)}
+      </div>
+    </div>`;
+  ed.querySelectorAll('textarea').forEach(autoGrow);
+}
+function autoGrow(t) { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }
+
+$('editor').addEventListener('input', e => {
+  const pr = current(); if (!pr) return;
+  const t = e.target;
+  if (t.dataset.sig) {
+    const sn = sigNames(); sn[t.dataset.sig] = t.value;
+    try { localStorage.setItem(SIG_KEY, JSON.stringify(sn)); } catch (_) {}
+    schedulePreview();
+    return;
+  }
+  if (t.dataset.f) {
+    pr[t.dataset.f] = t.value;
+    if (t.dataset.f === 'canvassNo' && t.value.trim()) localStorage.setItem('rfqLastCanvass', t.value.trim());
+    if (t.dataset.f === 'prNo') t.classList.toggle('missing', !t.value.trim());
+    if (t.dataset.f === 'prNo' || t.dataset.f === 'abc') renderList();
+  } else if (t.dataset.k) {
+    pr.items[+t.dataset.i][t.dataset.k] = t.value;
+    if (t.tagName === 'TEXTAREA') autoGrow(t);
+  } else if (t.dataset.opt) {
+    pr[t.dataset.opt] = t.checked;
+  } else return;
+  touch(pr);
+  schedulePreview();
+});
+$('editor').addEventListener('change', e => { if (e.target.dataset.opt) { current()[e.target.dataset.opt] = e.target.checked; touch(current()); schedulePreview(0); } });
+$('editor').addEventListener('click', e => {
+  const pr = current(); if (!pr) return;
+  if (e.target.closest('[data-hide-f]')) {
+    const k = e.target.closest('[data-hide-f]').dataset.hideF;
+    const h = hiddenFields(); h[k] = !h[k];
+    try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (_) {}
+    renderEditor(); schedulePreview(0);
+  } else if (e.target.closest('[data-toggle-sec]')) {
+    const sec = $('sec-details');
+    const c = sec.classList.toggle('collapsed');
+    try { localStorage.setItem(SEC_KEY, c ? '1' : '0'); } catch (_) {}
+    sec.querySelector('.panel-title > span:last-child').textContent = c ? 'Show' : 'Hide';
+    if (c) sec.querySelector('.sec-sum').textContent = [pr.prNo && 'PR ' + pr.prNo, pr.canvassNo && 'Canvass ' + pr.canvassNo, pr.abc && 'PHP ' + pr.abc].filter(Boolean).join(' · ');
+  } else if (e.target.closest('[data-toggle-done]')) {
+    setDone(pr.id, !pr.done);
+  } else if (e.target.closest('[data-del]')) {
+    pr.items.splice(+e.target.closest('[data-del]').dataset.del, 1);
+    touch(pr); renderEditor(); renderList(); schedulePreview(0);
+  } else if (e.target.closest('[data-add]')) {
+    pr.items.push({ qty: '', unit: '', desc: '', unitCost: '', total: '' });
+    touch(pr); renderEditor(); renderList(); schedulePreview(0);
+    const rows = $('editor').querySelectorAll('textarea[data-k="desc"]');
+    rows[rows.length - 1]?.focus();
+  }
+});
+
+// ── Preview (rendered with pdf.js so it works regardless of browser PDF settings) ──
+// The preview draws glyphs as paths (disableFontFace): re-loading the same embedded
+// fonts as browser FontFaces on every update garbles glyphs in Chromium.
+// Updates also run one at a time, each document destroyed before the next opens.
+let pvTimer = null, pvRunning = false, pvPending = false;
+function schedulePreview(delay = 450) {
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(updatePreview, delay);
+}
+async function updatePreview() {
+  if (pvRunning) { pvPending = true; return; }
+  pvRunning = true;
+  try {
+    do { pvPending = false; await renderPreview(); } while (pvPending);
+  } finally { pvRunning = false; }
+}
+async function renderPreview() {
+  const pr = current();
+  if (!pr) return;
+  if (!state.template) { $('pv-status').textContent = 'Template not loaded'; return; }
+  $('pv-status').textContent = 'Updating…';
+  let doc = null;
+  try {
+    const bytes = await buildRFQ([pr]);
+    if (pvPending) return;                       // newer edits arrived; skip this one
+    doc = await pdfjsLib.getDocument({ data: bytes, standardFontDataUrl: STD_FONTS, disableFontFace: true }).promise;
+    const box = $('pv-pages');
+    const W = Math.max(200, box.clientWidth - 32), dpr = window.devicePixelRatio || 1;
+    const canvases = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const s = W / page.getViewport({ scale: 1 }).width;
+      const vp = page.getViewport({ scale: s * dpr });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      c.style.width = W + 'px';
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      canvases.push(c);
+    }
+    const top = box.scrollTop;
+    box.replaceChildren(...canvases);
+    box.scrollTop = top;
+    $('pv-status').textContent = doc.numPages > 1 ? `${doc.numPages} pages` : 'Up to date';
+  } catch (err) {
+    console.error(err);
+    $('pv-status').textContent = 'Error: ' + err.message;
+  } finally {
+    if (doc) await doc.destroy();
+  }
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => schedulePreview(0), 250); });
+
+// ── Download ───────────────────────────────────────────────
+function download(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+const safeName = s => String(s || '').replace(/[\\/:*?"<>|]+/g, '-').trim();
+const rfqName = pr => `RFQ_${safeName(pr.prNo) || safeName(pr.fileName.replace(/\.pdf$/i, ''))}.pdf`;
+async function downloadRecord(id) {
+  const pr = state.prs.find(p => p.id === id); if (!pr) return;
+  try {
+    download(await buildRFQ([pr]), rfqName(pr));
+    if ((pr.canvassNo || '').trim()) localStorage.setItem('rfqLastCanvass', pr.canvassNo.trim());
+    pr.downloadedAt = new Date().toISOString();
+    touch(pr); render(false);
+    toast(pr.done ? 'RFQ downloaded' : 'RFQ downloaded — click "Mark as done" when this PR is finished', 'success');
+  } catch (err) { console.error(err); toast('Could not create RFQ: ' + err.message, 'error'); }
+}
+function downloadCurrent() { const pr = current(); if (pr) downloadRecord(pr.id); }
+async function downloadAll() {
+  const list = pendingList();
+  if (!list.length) return;
+  try {
+    download(await buildRFQ(list), `RFQ_${list.length}-PRs_${new Date().toISOString().slice(0, 10)}.pdf`);
+    const now = new Date().toISOString();
+    list.forEach(p => { p.downloadedAt = now; p.updatedAt = now; });
+    saveDB(); render(false);
+    toast(`${list.length} pending RFQs downloaded in one PDF`, 'success');
+  } catch (err) { console.error(err); toast('Could not create RFQs: ' + err.message, 'error'); }
+}
+
+// ── Init ───────────────────────────────────────────────────
+state.prs = loadDB();
+{
+  const pend = pendingList().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  state.selId = pend.length ? pend[0].id : null;
+}
+render(false);
+initTemplate();
+</script>
+</body>
+</html>
